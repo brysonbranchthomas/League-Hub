@@ -229,6 +229,10 @@ const ix = o => OW.indexOf(o);
 const E = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const sg = (v, d = 1) => (v > 0 ? '+' : '') + Number(v).toFixed(d);
 const pc = (v, d = 0) => (d === 0 && v > 0.995 && v < 1) ? '>99%' : (d === 0 && v > 0 && v < 0.005) ? '<1%' : (v * 100).toFixed(d) + '%';
+const isClinched = (L, o) => !!(D.ELIM && D.ELIM[L] && D.ELIM[L].clinched.includes(o));
+const isElim = (L, o) => !!(D.ELIM && D.ELIM[L] && D.ELIM[L].eliminated.includes(o));
+function poV(L, o, v) { if (isClinched(L, o)) return '100%'; if (isElim(L, o)) return '0%'; if (v >= 0.995) return '>99%'; if (v < 0.005) return '<1%'; return Math.round(v * 100) + '%'; }
+function oddsTxtC(L, o, v, m) { return m === 'p' ? poV(L, o, v) : oddsTxt(v, m); }
 const ord = n => n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th');
 const sum = a => a.reduce((x, y) => x + y, 0);
 const mean = a => a.length ? sum(a) / a.length : 0;
@@ -559,7 +563,7 @@ RENDER.home = () => {
   const wh = weeksHeld(), tot = OW.map((o, i) => wh.R[i] + wh.D[i]); const king = tot.indexOf(Math.max(...tot));
   const big = L => { let b = null; OW.forEach(o => { const p = D.P26[L][o]; const s = p.win - p.loss; if (!b || s > b.s) b = { o, opp: p.opp, s, win: p.win, loss: p.loss }; }); return b; };
   const bR = big('R'), bD = big('D');
-  const oddsTop = L => OW.map(o => ({ o, p: D.P26[L][o].po })).sort((x, y) => y.p - x.p).slice(0, 3).map(r => `${r.o} ${pc(r.p)}`).join(' &middot; ');
+  const oddsTop = L => OW.map(o => ({ o, p: D.P26[L][o].po })).sort((x, y) => y.p - x.p).slice(0, 3).map(r => `${r.o} ${poV(L, r.o, r.p)}`).join(' &middot; ');
   const picker = OW.map(o => `<div class="card click${meOf(o) ? ' active' : ''}" data-act="setme" data-v="${o}" style="padding:16px 16px 14px"><div class="person">${avatar(o)}<div><div class="person-name">${o}${meOf(o) ? ' <span class="me-tag">&middot; you</span>' : ''}</div><div class="person-sub">${E(D.FULL[o])}</div></div></div></div>`).join('');
   const snap = [
     ['Belt holders', `<b style="color:var(--text-primary)">${hR.o}</b> in Redraft (${hR.n} weeks)<br><b style="color:var(--text-primary)">${hD.o}</b> in Dynasty (${hD.n} week${hD.n > 1 ? 's' : ''})`, 'The McGuffin', 'belt'],
@@ -612,13 +616,13 @@ function leagueStatus(L, me) {
     <div class="tiles" style="margin:6px 0 14px">
       <div class="tile"><div class="v">${mine.w}-${mine.l}</div><div class="l">Record</div><div class="s">${ord(mine.rank)} in wins</div></div>
       <div class="tile"><div class="v">${ord(pfRank)}</div><div class="l">Points scored</div><div class="s">${d.pf[i].toFixed(0)} total</div></div>
-      <div class="tile hl"><div class="v">${pc(p.po)}</div><div class="l">Make playoffs</div></div>
+      <div class="tile hl"><div class="v">${poV(L, me, p.po)}</div><div class="l">Make playoffs</div></div>
       <div class="tile teal"><div class="v">${TITLE_PCT(L, me)}</div><div class="l">Win the title</div></div>
     </div>
     <ul class="plain">
       <li>Projected final wins: <b>${p.p50}</b> (middle 80% of outcomes: ${p.p10} to ${p.p90}).</li>
       <li>${g.w90 == null ? 'No win total reaches a ~90% playoff chance yet' : 'Wins needed: <b>' + g.w90 + '</b> total for a ~90% playoff chance (' + (need90 === 0 ? 'you are there' : '+' + need90 + ' more') + ')'}, ${g.clinch == null ? 'and a guaranteed spot is not possible yet' : '<b>' + g.clinch + '</b> to clinch for certain'}.</li>
-      <li>Week 13 vs <b>${p.opp}</b>: playoff odds go from ${pc(p.loss)} with a loss to ${pc(p.win)} with a win (${swing}-point swing).</li>
+      <li>Week 13 vs <b>${p.opp}</b>: playoff odds go from ${poV(L, me, p.loss)} with a loss to ${poV(L, me, p.win)} with a win (${swing}-point swing).</li>
       <li>${beltLine}</li>
     </ul></div>`;
 }
@@ -675,7 +679,7 @@ function cellBar(p, color, txt, mx) {
 }
 function nowRace(L) {
   const key = LKEY[L], d = D.SEAS[key], st = standings(L), hold = holderNow(L);
-  const rows = st.map(r => { const p = D.P26[L][r.o]; return `<tr class="${meOf(r.o) ? 'me' : ''}${r.rank === 6 ? ' cut' : ''}"><td class="c">${r.rank}</td><td class="n">${E(r.o)}${hold.o === r.o ? ' <span class="badge b-gold">belt</span>' : ''}${(D.ELIM && D.ELIM[L].clinched.includes(r.o)) ? ' <span class="badge b-good">clinched</span>' : ''}${(D.ELIM && D.ELIM[L].eliminated.includes(r.o)) ? ' <span class="badge b-bad">eliminated</span>' : ''}</td><td>${r.w}-${r.l}</td><td>${r.pf.toFixed(0)}</td><td>${cellBar(p.po, meOf(r.o) ? MAG : TEAL, pc(p.po), 1)}</td><td>${cellBar(D.TITLE[L][r.o], meOf(r.o) ? MAG : TEALB, TITLE_PCT(L, r.o), 40)}</td><td>${p.p50} <span style="color:var(--text-muted)">(${p.p10}-${p.p90})</span></td></tr>`; }).join('');
+  const rows = st.map(r => { const p = D.P26[L][r.o]; return `<tr class="${meOf(r.o) ? 'me' : ''}${r.rank === 6 ? ' cut' : ''}"><td class="c">${r.rank}</td><td class="n">${E(r.o)}${hold.o === r.o ? ' <span class="badge b-gold">belt</span>' : ''}${(D.ELIM && D.ELIM[L].clinched.includes(r.o)) ? ' <span class="badge b-good">clinched</span>' : ''}${(D.ELIM && D.ELIM[L].eliminated.includes(r.o)) ? ' <span class="badge b-bad">eliminated</span>' : ''}</td><td>${r.w}-${r.l}</td><td>${r.pf.toFixed(0)}</td><td>${cellBar(p.po, meOf(r.o) ? MAG : TEAL, poV(L, r.o, p.po), 1)}</td><td>${cellBar(D.TITLE[L][r.o], meOf(r.o) ? MAG : TEALB, TITLE_PCT(L, r.o), 40)}</td><td>${p.p50} <span style="color:var(--text-muted)">(${p.p10}-${p.p90})</span></td></tr>`; }).join('');
   const fan = OW.map(o => ({ o, p: D.P26[L][o] })).sort((a, b) => b.p.mean - a.p.mean).map(({ o, p }) => { const sc = v => v / 14 * 100; return `<div class="brow"><div class="${nameCls(o)}">${E(o)}</div><div class="btrack" style="height:22px"><div style="position:absolute;left:0;right:0;top:10px;border-top:1px solid rgba(255,255,255,0.08)"></div><div style="position:absolute;left:${sc(p.p10)}%;width:${sc(p.p90 - p.p10 + 1)}%;top:6px;height:10px;border-radius:3px;background:${meOf(o) ? MAG : TEAL};opacity:.28"></div><div style="position:absolute;left:${sc(p.p25)}%;width:${sc(p.p75 - p.p25 + 1)}%;top:6px;height:10px;border-radius:3px;background:${meOf(o) ? MAG : TEAL};opacity:.7"></div><div style="position:absolute;left:calc(${sc(p.p50 + 0.5)}% - 1px);top:3px;height:16px;border-left:3px solid #fff"></div><div class="dot hollow" style="left:calc(${sc(p.cur + 0.5)}% - 5px);top:6px"></div></div><div class="bval">${p.p50} wins</div></div>`; }).join('');
   const lead = st[0], top = OW.map(o => ({ o, p: D.P26[L][o].po })).sort((a, b) => b.p - a.p);
   return `<div class="takeaway"><b>${lead.o}</b> leads ${LNAME[L]} at ${lead.w}-${lead.l}. The sure things are ${top.filter(t => t.p > 0.9).map(t => t.o).join(', ') || 'nobody yet'}; the fight is for the last spots between ${top.filter(t => t.p > 0.25 && t.p <= 0.9).map(t => t.o).join(', ')}.</div>
@@ -701,7 +705,7 @@ function nowMagic(L) {
 function nowWeek(L) {
   const hold = holderNow(L), key = LKEY[L];
   const items = OW.map(o => ({ o, p: D.P26[L][o] })).sort((a, b) => (b.p.win - b.p.loss) - (a.p.win - a.p.loss));
-  const rows = items.map(({ o, p }) => dumbRow(o, p.loss, p.win, `${pc(p.loss)} &rarr; ${pc(p.win)} <span style="color:var(--text-muted)">vs ${E(p.opp)}</span>`, BAD, meOf(o) ? MAG : TEALB)).join('');
+  const rows = items.map(({ o, p }) => dumbRow(o, p.loss, p.win, `${poV(L, o, p.loss)} &rarr; ${poV(L, o, p.win)} <span style="color:var(--text-muted)">vs ${E(p.opp)}</span>`, BAD, meOf(o) ? MAG : TEALB)).join('');
   const hp = D.P26[L][hold.o];
   return `<div class="takeaway">Belt on the line: <b>${hold.o}</b> (holder, ${hold.n} week${hold.n > 1 ? 's' : ''}) faces <b>${hp.opp}</b> and is about <b>${pc(hp.pwin)}</b> to keep it. The biggest playoff swing belongs to <b>${items[0].o}</b> vs ${items[0].p.opp}.</div>
     <div class="card"><div class="legend"><span><i class="dot hollow" style="position:relative;display:inline-block;top:0"></i>Playoff odds if you lose</span><span><i class="dot" style="position:relative;display:inline-block;top:0;background:${TEALB}"></i>Playoff odds if you win</span></div>${rows}<div class="axis"><div style="width:64px"></div><div><span>0%</span><span>50%</span><span>100%</span></div><div style="width:150px"></div></div></div>
@@ -922,14 +926,14 @@ function rootCard(L, owner, metric) {
     const g = r.g, opp = g.a === owner ? g.b : g.a;
     const title = r.own ? `Your game vs ${opp}` : `${g.a} vs ${g.b}`;
     const verdict = r.own ? `Win your game` : r.neutral ? `Doesn\u2019t matter` : `Root for <b style="color:${meOf(r.root) ? MAG : TEALB}">${r.root}</b>`;
-    const A = oddsTxt(r.A, r.m), B = oddsTxt(r.B, r.m);
-    const detail = r.own ? `Your ${RMETRIC[r.m]}: ${oddsTxt(owner === g.a ? r.A : r.B, r.m)} with a win, ${oddsTxt(owner === g.a ? r.B : r.A, r.m)} with a loss.` : `Your ${RMETRIC[r.m]}: ${A} if ${g.a} wins, ${B} if ${g.b} wins.`;
+    const A = oddsTxtC(L, owner, r.A, r.m), B = oddsTxtC(L, owner, r.B, r.m);
+    const detail = r.own ? `Your ${RMETRIC[r.m]}: ${oddsTxtC(L, owner, owner === g.a ? r.A : r.B, r.m)} with a win, ${oddsTxtC(L, owner, owner === g.a ? r.B : r.A, r.m)} with a loss.` : `Your ${RMETRIC[r.m]}: ${A} if ${g.a} wins, ${B} if ${g.b} wins.`;
     return `<div style="display:grid;grid-template-columns:1fr 120px;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--glass-border)">
       <div><div style="font-size:10.5px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.08em;font-weight:700">${E(title)}</div><div style="font-size:14px;margin:3px 0 2px;font-weight:600">${verdict}</div><div style="font-size:11.5px;color:var(--text-secondary)">${detail}</div></div>
       <div>${r.neutral ? `<div style="font-size:11px;color:var(--text-muted);text-align:right">&lt; ${r.m === 'p' ? '0.6' : '0.3'} pts</div>` : `<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;height:10px;background:rgba(255,255,255,0.07);border-radius:5px;overflow:hidden"><div style="height:100%;width:${Math.min(r.gain / 30, 1) * 100}%;background:${r.own ? GOLD : (meOf(owner) ? MAG : TEAL)};border-radius:5px"></div></div><span style="width:52px;text-align:right;font-size:12px;font-weight:700;color:var(--text-primary)">+${pctPts(r.gain)}</span></div>`}</div></div>`;
   }).join('');
   const m = rows[0].m;
-  return `<div class="card" style="padding:18px 20px 8px"><div class="card-num">${LNAME[L]}</div><div style="font-size:12px;color:var(--text-secondary);margin-bottom:4px">${owner}\u2019s odds today: <b style="color:var(--text-primary)">${pc(base[0])}</b> playoffs &nbsp;&middot;&nbsp; <b style="color:var(--text-primary)">${(base[1] * 100).toFixed(1)}%</b> title${m === 't' ? ' &nbsp;&middot;&nbsp; <span class="badge b-teal">scored on title odds</span>' : ''}</div>${items}</div>`;
+  return `<div class="card" style="padding:18px 20px 8px"><div class="card-num">${LNAME[L]}</div><div style="font-size:12px;color:var(--text-secondary);margin-bottom:4px">${owner}\u2019s odds today: <b style="color:var(--text-primary)">${poV(L, owner, base[0])}</b> playoffs &nbsp;&middot;&nbsp; <b style="color:var(--text-primary)">${(base[1] * 100).toFixed(1)}%</b> title${m === 't' ? ' &nbsp;&middot;&nbsp; <span class="badge b-teal">scored on title odds</span>' : ''}</div>${items}</div>`;
 }
 function rootGrid(L, metric) {
   const G = D.ROOT[L].games;
@@ -1167,7 +1171,7 @@ RENDER.guide = () => {
     ['Luck / schedule luck', 'Actual wins minus expected wins. Positive means your schedule gave you easier opponents when it counted; negative means opponents had their big weeks against you.'],
     ['Points vs. average', 'Your points per game minus the league average points per game that season. It lets you compare scoring across years, since scoring levels change.'],
     ['Opponent strength', 'The average points per game of the owners you played, minus the league average. Positive means a tougher slate.'],
-    ['Playoff odds', 'The share of 200,000 simulated seasons where the owner finishes in the top 6 of 10. Title odds is the share where they win the bracket.'],
+    ['Playoff odds', 'The share of 200,000 simulated seasons where the owner finishes in the top 6 of 10. Title odds is the share where they win the bracket. Odds above 99.5% show as >99% (and below 0.5% as <1%) until a spot is mathematically clinched or eliminated, at which point they show 100% or 0%.'],
     ['Magic number', 'The total wins that give a set chance at the playoffs. The page shows the totals for about 50%, about 90%, and a guaranteed spot.'],
     ['Swing', 'How much one result moves playoff odds: odds after a win minus odds after a loss.'],
     ['McGuffin / belt', 'A traveling title. It changes hands whenever the holder loses a game, and whoever holds it when the season ends is that year\u2019s belt champion.'],
